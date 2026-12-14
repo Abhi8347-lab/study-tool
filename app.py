@@ -1,4 +1,4 @@
-﻿import json
+import json
 import os
 from datetime import date, datetime, timedelta
 from functools import wraps

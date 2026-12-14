@@ -1,4 +1,4 @@
-﻿(function () {
+(function () {
   // Theme
   const root = document.documentElement;
   const saved = localStorage.getItem("studyflow_theme");

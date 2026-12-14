@@ -1,4 +1,4 @@
-﻿# Study Planner
+# Study Planner
 
 A clean, minimal student exam study planner web app.
 

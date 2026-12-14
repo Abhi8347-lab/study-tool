@@ -1,4 +1,4 @@
-﻿import os
+import os
 import sys
 
 # Ensure project root is importable on Vercel

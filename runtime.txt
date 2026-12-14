@@ -1,2 +1,2 @@
-﻿# Railway runtime hint (Nixpacks also auto-detects requirements.txt)
+# Railway runtime hint (Nixpacks also auto-detects requirements.txt)
 python-3.13
