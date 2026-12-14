@@ -23,11 +23,18 @@ BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
 # For Railway (or any PaaS): set DATA_DIR_PATH to a persistent volume mount path
 # (e.g. /data). This keeps the SQLite DB and uploaded PDFs across deploys.
+IS_VERCEL = bool(os.environ.get("VERCEL"))
 PERSIST_DIR = os.environ.get("DATA_DIR_PATH") or os.environ.get("RAILWAY_VOLUME_MOUNT_PATH")
+
 if PERSIST_DIR:
     PERSIST_DIR = os.path.abspath(PERSIST_DIR)
     INSTANCE_DIR = os.path.join(PERSIST_DIR, "instance")
     RESOURCE_DIR = os.path.join(PERSIST_DIR, "resources")
+elif IS_VERCEL:
+    # Vercel serverless demo: only /tmp is writable (ephemeral).
+    # Data/uploads reset on cold starts or redeploys.
+    INSTANCE_DIR = os.path.join("/tmp", "instance")
+    RESOURCE_DIR = os.path.join("/tmp", "resources")
 else:
     INSTANCE_DIR = os.path.join(BASE_DIR, "instance")
     RESOURCE_DIR = os.path.join(BASE_DIR, "static", "resources")
