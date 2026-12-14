@@ -20,8 +20,18 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
-INSTANCE_DIR = os.path.join(BASE_DIR, "instance")
-RESOURCE_DIR = os.path.join(BASE_DIR, "static", "resources")
+
+# For Railway (or any PaaS): set DATA_DIR_PATH to a persistent volume mount path
+# (e.g. /data). This keeps the SQLite DB and uploaded PDFs across deploys.
+PERSIST_DIR = os.environ.get("DATA_DIR_PATH") or os.environ.get("RAILWAY_VOLUME_MOUNT_PATH")
+if PERSIST_DIR:
+    PERSIST_DIR = os.path.abspath(PERSIST_DIR)
+    INSTANCE_DIR = os.path.join(PERSIST_DIR, "instance")
+    RESOURCE_DIR = os.path.join(PERSIST_DIR, "resources")
+else:
+    INSTANCE_DIR = os.path.join(BASE_DIR, "instance")
+    RESOURCE_DIR = os.path.join(BASE_DIR, "static", "resources")
+
 DATA_DIR = os.path.join(BASE_DIR, "data")
 os.makedirs(INSTANCE_DIR, exist_ok=True)
 os.makedirs(RESOURCE_DIR, exist_ok=True)
@@ -29,12 +39,25 @@ os.makedirs(RESOURCE_DIR, exist_ok=True)
 db = SQLAlchemy()
 
 
+def _normalize_db_url(url: str) -> str:
+    # Railway/Heroku-style URLs may use postgres://; SQLAlchemy expects postgresql://
+    if url.startswith("postgres://"):
+        return url.replace("postgres://", "postgresql://", 1)
+    return url
+
+
 def create_app():
     app = Flask(__name__)
     app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-secret-change-me")
-    app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///" + os.path.join(
-        INSTANCE_DIR, "study_planner.db"
-    ).replace("\\", "/")
+
+    db_url = os.environ.get("DATABASE_URL")
+    if db_url:
+        app.config["SQLALCHEMY_DATABASE_URI"] = _normalize_db_url(db_url)
+    else:
+        app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///" + os.path.join(
+            INSTANCE_DIR, "study_planner.db"
+        ).replace("\\", "/")
+
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     app.config["UPLOAD_FOLDER"] = RESOURCE_DIR
     app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16 MB
@@ -785,7 +808,8 @@ def register_routes(app):
         stored_name = f"{stamp}_{filename}"
         save_path = os.path.join(app.config["UPLOAD_FOLDER"], stored_name)
         file.save(save_path)
-        rel_path = f"/static/resources/{stored_name}"
+        # Use /resources/ route so it works both locally and with a persistent volume
+        rel_path = f"/resources/{stored_name}"
 
         subject = Subject.query.get_or_404(subject_id)
         if kind == "lab_manual":
@@ -904,10 +928,19 @@ def register_routes(app):
     # Serve resources (also handled by static, but handy for explicitness)
     @app.route("/resources/<path:filename>")
     def resource_file(filename):
-        return send_from_directory(app.config["UPLOAD_FOLDER"], filename)
+        upload_folder = app.config["UPLOAD_FOLDER"]
+        # Check upload/persistent folder first, then fallback to repo static/resources
+        if os.path.exists(os.path.join(upload_folder, filename)):
+            return send_from_directory(upload_folder, filename)
+        repo_static = os.path.join(BASE_DIR, "static", "resources")
+        if os.path.exists(os.path.join(repo_static, filename)):
+            return send_from_directory(repo_static, filename)
+        abort(404)
 
 
 app = create_app()
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    port = int(os.environ.get("PORT", 5000))
+    debug = os.environ.get("FLASK_DEBUG", "").lower() in ("1", "true", "yes")
+    app.run(host="0.0.0.0", port=port, debug=debug)
